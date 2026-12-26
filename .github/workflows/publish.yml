@@ -30,13 +30,20 @@ jobs:
 
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write # to request a crates.io token through trusted publishing
+    # Every action in this job can request a crates.io token, so pin them all by commit.
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: stable
 
       - name: cargo-release cache restore
         id: cargo_release_cache_restore
-        uses: actions/cache/restore@v5.0.5
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: ~/.cargo/bin/cargo-release
           key: ${{ runner.os }}-cargo-release
@@ -46,19 +53,21 @@ jobs:
 
       - name: cargo-release cache save
         id: cargo_release_cache_save
-        uses: actions/cache/save@v5.0.5
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         if: always() && steps.cargo_release_cache_restore.outputs.cache-hit != 'true'
         with:
           path: ~/.cargo/bin/cargo-release
           key: ${{ runner.os }}-cargo-release
 
-      - name: cargo login
-        run: |-
-          echo "${{ secrets.CRATES_IO_API_TOKEN }}" | cargo login
+      - name: crates.io login
+        id: crates_io_auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
       # allow-branch HEAD is because GitHub actions switches
       # to the tag while building, which is a detached head
       - name: "cargo release publish"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates_io_auth.outputs.token }}
         run: |-
           cargo release \
             publish \
